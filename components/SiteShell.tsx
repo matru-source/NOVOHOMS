@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
-import { nav, whatsapp } from "@/data/site";
+import { nav, whatsapp, socialLinks } from "@/data/site";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { MotionLayer } from "./MotionLayer";
 import { AssistantPeek } from "./AssistantPeek";
@@ -206,8 +206,14 @@ export function SiteShell({ children }: { children: ReactNode }) {
           </div>
           <div>
             <span className="footer-label">Connect</span>
-            <a href="https://www.instagram.com/novohoms" target="_blank" rel="noreferrer">
+            <a href={socialLinks.instagram} target="_blank" rel="noreferrer">
               Instagram
+            </a>
+            <a href={socialLinks.facebook} target="_blank" rel="noreferrer">
+              Facebook
+            </a>
+            <a href={socialLinks.linkedin} target="_blank" rel="noreferrer">
+              LinkedIn
             </a>
             <a href={whatsapp} target="_blank" rel="noreferrer">
               WhatsApp

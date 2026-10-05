@@ -120,7 +120,11 @@ const jsonLd = {
           closes: "19:00",
         },
       ],
-      sameAs: ["https://www.instagram.com/novohoms"],
+      sameAs: [
+        "https://www.instagram.com/novohoms",
+        "https://www.facebook.com/share/1E3umubzjQ/",
+        "https://www.linkedin.com/company/novohoms/",
+      ],
       areaServed: [
         {
           "@type": "City",

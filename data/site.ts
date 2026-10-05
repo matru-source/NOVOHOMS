@@ -93,3 +93,9 @@ export const nav = [
 ] as const;
 
 export const whatsapp = "https://wa.me/919777958275?text=Hi%20NOVOHOMS%2C%20I%27d%20like%20to%20speak%20with%20an%20advisor.";
+
+export const socialLinks = {
+  instagram: "https://www.instagram.com/novohoms?stkn=YnFvZzVrcGRrM2x6",
+  facebook: "https://www.facebook.com/share/1E3umubzjQ/",
+  linkedin: "https://www.linkedin.com/company/novohoms/",
+};
