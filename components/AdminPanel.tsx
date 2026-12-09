@@ -71,6 +71,33 @@ function PhoneIcon() {
   );
 }
 
+function ExternalLinkIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 17 17 7M7 7h10v10" />
+    </svg>
+  );
+}
+
+function LogoutIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+  );
+}
+
+function RefreshIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </svg>
+  );
+}
+
 const formatWaPhone = (phone: string) => {
   const digits = phone.replace(/[^0-9]/g, "");
   if (digits.length === 10) return `91${digits}`;
@@ -632,8 +659,11 @@ export default function AdminPanel() {
               <i>04</i> Action History
             </span>
           </button>
-          <a href="/opportunities" target="_blank">
-            <i>↗</i> View live site
+          <a href="/opportunities" target="_blank" rel="noreferrer">
+            <i style={{ display: "grid", placeItems: "center" }}>
+              <ExternalLinkIcon />
+            </i>{" "}
+            View live site
           </a>
         </nav>
         <div className="admin-user">
@@ -643,7 +673,7 @@ export default function AdminPanel() {
             <small>Signed in</small>
           </div>
           <button onClick={logout} aria-label="Sign out" title="Sign out">
-            ↪
+            <LogoutIcon />
           </button>
         </div>
       </aside>
@@ -733,10 +763,11 @@ export default function AdminPanel() {
                     <a
                       href={`/properties/${item.slug}`}
                       target="_blank"
+                      rel="noreferrer"
                       aria-label={`Preview ${item.name}`}
                       title="Preview page"
                     >
-                      ↗
+                      <ExternalLinkIcon />
                     </a>
                     <button
                       className="danger"
@@ -775,7 +806,7 @@ export default function AdminPanel() {
                 setNotice({ type: "success", text: "Enquiries refreshed." });
               }}
             >
-              <span>↻</span> Refresh Leads
+              <RefreshIcon /> Refresh Leads
             </button>
           </header>
           {notice && (
@@ -808,13 +839,13 @@ export default function AdminPanel() {
           </div>
 
           <div className="admin-list-card">
-            <div className="admin-list-tools">
+            <div className="admin-list-tools admin-list-tools-stacked">
               <div>
                 <h2>Inbound Enquiries</h2>
                 <p>Leads captured directly from website forms.</p>
               </div>
-              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-                <div style={{ display: "flex", gap: 6 }}>
+              <div className="admin-enquiries-toolbar">
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {["All", "New", "Contacted", "Follow-up", "Closed"].map((st) => (
                     <button
                       key={st}
@@ -1103,7 +1134,7 @@ export default function AdminPanel() {
               onClick={loadHistory}
               disabled={historyLoading}
             >
-              <span>↻</span> {historyLoading ? "Refreshing..." : "Refresh log"}
+              <RefreshIcon /> {historyLoading ? "Refreshing..." : "Refresh log"}
             </button>
           </header>
 
