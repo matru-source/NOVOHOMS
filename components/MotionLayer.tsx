@@ -95,9 +95,14 @@ export function MotionLayer() {
       <div className="loader-panel loader-panel-c" />
       <div className="loader-brand">
         <div className="loader-monogram" style={{ border: "none", background: "none", width: "auto", height: "auto" }}>
-          <img src="/brand-mark.png" alt="NOVOHOMS" style={{ height: 54, width: "auto", display: "block" }} />
+          <img
+            src="/novohoms-logo-full.png"
+            alt="NOVOHOMS"
+            width={132}
+            height={132}
+            style={{ height: 132, width: 132, display: "block" }}
+          />
         </div>
-        <span className="loader-name">NOVOHOMS</span>
         <i><b /></i>
       </div>
     </div>

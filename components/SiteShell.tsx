@@ -29,7 +29,7 @@ export function BrandMark({ size = 32, className = "" }: { size?: number; classN
     <img
       src="/brand-mark.png"
       alt="NOVOHOMS"
-      width={Math.round(size * (56 / 46))}
+      width={Math.round(size * (205 / 220))}
       height={size}
       className={`brand-logo-mark ${className}`}
       style={{ height: size, width: "auto", display: "inline-block", verticalAlign: "middle" }}
@@ -190,9 +190,14 @@ export function SiteShell({ children }: { children: ReactNode }) {
         </div>
         <div className="footer-grid">
           <div>
-            <Link href="/" className="brand footer-brand">
-              <BrandMark size={30} />
-              <span>NOVOHOMS</span>
+            <Link href="/" className="brand footer-brand" aria-label="NOVOHOMS home">
+              <img
+                src="/novohoms-logo-full.png"
+                alt="NOVOHOMS — Spaces That Move You Forward"
+                width={112}
+                height={112}
+                className="footer-full-logo"
+              />
             </Link>
             <p>Modern real estate advisory for the spaces and decisions that move you forward.</p>
           </div>

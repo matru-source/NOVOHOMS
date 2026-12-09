@@ -75,7 +75,7 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  icons: { icon: "/favicon.svg", apple: "/favicon.svg" },
+  icons: { icon: "/favicon.png", apple: "/apple-icon.png" },
 };
 
 const jsonLd = {
@@ -87,7 +87,7 @@ const jsonLd = {
       name: "NOVOHOMS",
       legalName: "NOVOHOMS Real Estate Advisory",
       url: "https://novohoms.com",
-      logo: "https://novohoms.com/brand-mark.png",
+      logo: "https://novohoms.com/novohoms-logo-full.png",
       image: "https://novohoms.com/og-image.jpg",
       description:
         "Premier real estate advisory platform specializing in luxury residences, commercial developments, and strategic land investments in Bhubaneswar, Odisha.",

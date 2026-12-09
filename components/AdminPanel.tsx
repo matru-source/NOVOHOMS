@@ -496,9 +496,14 @@ export default function AdminPanel() {
     return (
       <main className="admin-login">
         <section className="admin-login-brand">
-          <a href="/" className="brand" style={{ color: "white" }}>
-            <BrandMark size={34} />
-            <span>NOVOHOMS</span>
+          <a href="/" className="brand" style={{ color: "white" }} aria-label="NOVOHOMS home">
+            <img
+              src="/novohoms-logo-full.png"
+              alt="NOVOHOMS"
+              width={92}
+              height={92}
+              style={{ width: 92, height: 92, display: "block" }}
+            />
           </a>
           <div>
             <p>Private workspace</p>
