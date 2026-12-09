@@ -5,7 +5,7 @@ import type { ManagedOpportunity } from "@/lib/opportunity-store";
 import type { Enquiry } from "@/lib/enquiry-store";
 import type { ActivityLog } from "@/lib/history-store";
 import type { ManagedArticle } from "@/lib/article-store";
-import { BrandMark } from "@/components/SiteShell";
+import { BrandMark, WhatsAppIcon } from "@/components/SiteShell";
 import { ArticlesManager } from "@/components/admin/ArticlesManager";
 import {
   OpportunityEditorDrawer,
@@ -18,7 +18,7 @@ type Draft = OpportunityDraft;
 const emptyDraft = (): Draft => ({
   slug: "",
   name: "",
-  eyebrow: "Residential Â· Bhubaneswar",
+  eyebrow: "Residential · Bhubaneswar",
   location: "",
   tagline: "",
   summary: "",
@@ -53,6 +53,23 @@ const parseLines = (value: string, first: "label" | "title", second: "image" | "
       return { [first]: head?.trim() || "", [second]: rest.join("|").trim() };
     })
     .filter((item) => item[first] && item[second]);
+
+function SearchIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="8" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
+  );
+}
+
+function PhoneIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+    </svg>
+  );
+}
 
 const formatWaPhone = (phone: string) => {
   const digits = phone.replace(/[^0-9]/g, "");
@@ -388,7 +405,7 @@ export default function AdminPanel() {
   };
 
   const remove = async (item: ManagedOpportunity) => {
-    if (!window.confirm(`Delete â€œ${item.name}â€? You can restore it later from Action History.`)) return;
+    if (!window.confirm(`Delete “${item.name}”? You can restore it later from Action History.`)) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -422,7 +439,7 @@ export default function AdminPanel() {
   };
 
   const handleDeleteEnquiry = async (id: number, clientName: string) => {
-    if (!window.confirm(`Delete enquiry from â€œ${clientName}â€? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete enquiry from “${clientName}”? This cannot be undone.`)) return;
     try {
       const res = await fetch(`/api/admin/enquiries/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete enquiry.");
@@ -488,13 +505,13 @@ export default function AdminPanel() {
         <div className="admin-loader-mark" style={{ border: "none", background: "none", width: "auto", height: "auto" }}>
           <BrandMark size={44} />
         </div>
-        <p>Opening workspaceâ€¦</p>
+        <p>Opening workspace…</p>
       </main>
     );
 
   if (!authenticated)
     return (
-      <main className="admin-login">
+      <main className="admin-login" translate="no">
         <section className="admin-login-brand">
           <a href="/" className="brand" style={{ color: "white" }} aria-label="NOVOHOMS home">
             <img
@@ -545,17 +562,17 @@ export default function AdminPanel() {
               />
             </label>
             <button type="submit" disabled={busy}>
-              {busy ? "Signing inâ€¦" : "Sign in to dashboard"}
-              <span>â†’</span>
+              {busy ? "Signing in…" : "Sign in to dashboard"}
+              <span>→</span>
             </button>
-            <a href="/">â† Return to website</a>
+            <a href="/">← Return to website</a>
           </form>
         </section>
       </main>
     );
 
   return (
-    <main className="admin-shell">
+    <main className="admin-shell" translate="no">
       <aside className="admin-sidebar">
         <a href="/" className="brand" style={{ color: "white" }}>
           <BrandMark size={34} />
@@ -616,7 +633,7 @@ export default function AdminPanel() {
             </span>
           </button>
           <a href="/opportunities" target="_blank">
-            <i>â†—</i> View live site
+            <i>↗</i> View live site
           </a>
         </nav>
         <div className="admin-user">
@@ -626,7 +643,7 @@ export default function AdminPanel() {
             <small>Signed in</small>
           </div>
           <button onClick={logout} aria-label="Sign out" title="Sign out">
-            â†ª
+            ↪
           </button>
         </div>
       </aside>
@@ -640,13 +657,13 @@ export default function AdminPanel() {
               <h1>Opportunities</h1>
             </div>
             <button className="admin-primary" onClick={() => openDraft(emptyDraft())}>
-              <span>ï¼‹</span> Add opportunity
+              <span>+</span> Add opportunity
             </button>
           </header>
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>Ã—</button>
+              <button onClick={() => setNotice(null)}>×</button>
             </div>
           )}
           <div className="admin-stats">
@@ -678,7 +695,7 @@ export default function AdminPanel() {
                 <p>Control what appears in Opportunities.</p>
               </div>
               <label className="admin-search">
-                <span>âŒ•</span>
+                <SearchIcon />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -701,7 +718,7 @@ export default function AdminPanel() {
                     <div>
                       <b>{item.name}</b>
                       <small>
-                        {item.location} Â· {item.config}
+                        {item.location} · {item.config}
                       </small>
                     </div>
                   </div>
@@ -719,14 +736,14 @@ export default function AdminPanel() {
                       aria-label={`Preview ${item.name}`}
                       title="Preview page"
                     >
-                      â†—
+                      ↗
                     </a>
                     <button
                       className="danger"
                       onClick={() => remove(item)}
                       aria-label={`Delete ${item.name}`}
                     >
-                      Ã—
+                      ×
                     </button>
                   </div>
                 </article>
@@ -758,13 +775,13 @@ export default function AdminPanel() {
                 setNotice({ type: "success", text: "Enquiries refreshed." });
               }}
             >
-              <span>â†»</span> Refresh Leads
+              <span>↻</span> Refresh Leads
             </button>
           </header>
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>Ã—</button>
+              <button onClick={() => setNotice(null)}>×</button>
             </div>
           )}
           <div className="admin-stats">
@@ -851,11 +868,11 @@ export default function AdminPanel() {
                   ↓ Export CSV
                 </button>
                 <label className="admin-search">
-                  <span>âŒ•</span>
+                  <SearchIcon />
                   <input
                     value={enquiryQuery}
                     onChange={(e) => setEnquiryQuery(e.target.value)}
-                    placeholder="Search name, phone, msgâ€¦"
+                    placeholder="Search name, phone, msg…"
                   />
                 </label>
               </div>
@@ -945,10 +962,12 @@ export default function AdminPanel() {
                         style={{
                           margin: 0,
                           fontSize: 13,
+                          lineHeight: 1.45,
                           color: "#4a5a54",
-                          maxHeight: 44,
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
                           overflow: "hidden",
-                          textOverflow: "ellipsis",
                           cursor: "pointer",
                         }}
                         onClick={() => setSelectedEnquiry(e)}
@@ -985,10 +1004,10 @@ export default function AdminPanel() {
                           cursor: "pointer",
                         }}
                       >
-                        <option value="New">â— New</option>
-                        <option value="Contacted">â— Contacted</option>
-                        <option value="Follow-up">â— Follow-up</option>
-                        <option value="Closed">â— Closed</option>
+                        <option value="New">● New</option>
+                        <option value="Contacted">● Contacted</option>
+                        <option value="Follow-up">● Follow-up</option>
+                        <option value="Closed">● Closed</option>
                       </select>
                     </div>
 
@@ -998,6 +1017,7 @@ export default function AdminPanel() {
                         target="_blank"
                         rel="noreferrer"
                         title="Chat on WhatsApp"
+                        aria-label={`Chat with ${e.name} on WhatsApp`}
                         style={{
                           height: 30,
                           width: 30,
@@ -1006,15 +1026,14 @@ export default function AdminPanel() {
                           color: "white",
                           display: "grid",
                           placeItems: "center",
-                          fontSize: 12,
-                          fontWeight: "bold",
                         }}
                       >
-                        W
+                        <WhatsAppIcon size={14} />
                       </a>
                       <a
                         href={`tel:${e.phone}`}
                         title="Call Client"
+                        aria-label={`Call ${e.name}`}
                         style={{
                           height: 30,
                           width: 30,
@@ -1022,18 +1041,19 @@ export default function AdminPanel() {
                           background: "white",
                           display: "grid",
                           placeItems: "center",
-                          fontSize: 13,
+                          color: "var(--admin-ink)",
                         }}
                       >
-                        ðŸ“ž
+                        <PhoneIcon />
                       </a>
                       <button
                         className="danger"
                         onClick={() => handleDeleteEnquiry(e.id, e.name)}
                         title="Delete enquiry"
+                        aria-label={`Delete enquiry from ${e.name}`}
                         style={{ height: 30, width: 30 }}
                       >
-                        Ã—
+                        ×
                       </button>
                     </div>
                   </article>
@@ -1057,7 +1077,7 @@ export default function AdminPanel() {
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>Ã—</button>
+              <button onClick={() => setNotice(null)}>×</button>
             </div>
           )}
           <ArticlesManager
@@ -1083,14 +1103,14 @@ export default function AdminPanel() {
               onClick={loadHistory}
               disabled={historyLoading}
             >
-              <span>â†»</span> {historyLoading ? "Refreshing..." : "Refresh log"}
+              <span>↻</span> {historyLoading ? "Refreshing..." : "Refresh log"}
             </button>
           </header>
 
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>Ã—</button>
+              <button onClick={() => setNotice(null)}>×</button>
             </div>
           )}
 
@@ -1206,7 +1226,7 @@ export default function AdminPanel() {
                   ↓ Export CSV
                 </button>
                 <label className="admin-search">
-                  <span>âŒ•</span>
+                  <SearchIcon />
                   <input
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
@@ -1263,7 +1283,7 @@ export default function AdminPanel() {
                             : "Reverted"
                         }
                       >
-                        âœ“ Undone
+                        ✓ Undone
                       </span>
                     ) : item.actionType !== "UNDO" ? (
                       <button
@@ -1272,10 +1292,10 @@ export default function AdminPanel() {
                         disabled={undoingId === item.id}
                         onClick={() => handleUndo(item)}
                       >
-                        {undoingId === item.id ? "Revertingâ€¦" : "â†¶ Undo"}
+                        {undoingId === item.id ? "Reverting…" : "↶ Undo"}
                       </button>
                     ) : (
-                      <span className="admin-revert-badge">â€”</span>
+                      <span className="admin-revert-badge">—</span>
                     )}
                   </div>
                 </article>
@@ -1341,7 +1361,7 @@ export default function AdminPanel() {
                 <p>Enquiry Details</p>
                 <h2>{selectedEnquiry.name}</h2>
               </div>
-              <button onClick={() => setSelectedEnquiry(null)}>Ã—</button>
+              <button onClick={() => setSelectedEnquiry(null)}>×</button>
             </header>
             <div style={{ padding: "30px 34px" }}>
               <p>
@@ -1377,7 +1397,7 @@ export default function AdminPanel() {
                 {selectedEnquiry.consentTimestamp && (
                   <small style={{ color: "#87928f", marginLeft: 8 }}>
                     ({new Date(selectedEnquiry.consentTimestamp).toLocaleString("en-IN")}
-                    {selectedEnquiry.consentVersion ? ` Â· ${selectedEnquiry.consentVersion}` : ""})
+                    {selectedEnquiry.consentVersion ? ` · ${selectedEnquiry.consentVersion}` : ""})
                   </small>
                 )}
               </p>
