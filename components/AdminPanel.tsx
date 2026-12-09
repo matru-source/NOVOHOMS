@@ -1,24 +1,42 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState, useRef } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { ManagedOpportunity } from "@/lib/opportunity-store";
 import type { Enquiry } from "@/lib/enquiry-store";
 import type { ActivityLog } from "@/lib/history-store";
+import type { ManagedArticle } from "@/lib/article-store";
 import { BrandMark } from "@/components/SiteShell";
+import { ArticlesManager } from "@/components/admin/ArticlesManager";
+import {
+  OpportunityEditorDrawer,
+  type OpportunityDraft,
+} from "@/components/admin/OpportunityEditorDrawer";
 
 type Notice = { type: "success" | "error"; text: string } | null;
-type Draft = Omit<ManagedOpportunity, "id" | "updatedAt"> & { id?: number; updatedAt?: string };
+type Draft = OpportunityDraft;
 
 const emptyDraft = (): Draft => ({
   slug: "",
   name: "",
-  eyebrow: "Residential · Bhubaneswar",
+  eyebrow: "Residential Â· Bhubaneswar",
   location: "",
   tagline: "",
   summary: "",
   config: "",
   status: "Under construction",
   category: "Residential",
+  projectName: "",
+  developerOwner: "",
+  shortDescription: "",
+  detailedSections: {},
+  priceLabel: "",
+  brochureUrl: "",
+  floorPlanUrl: "",
+  siteVisitAvailable: true,
+  seoTitle: "",
+  seoDescription: "",
+  categoryDetails: {},
+  internalData: {},
   image: "",
   gallery: [],
   highlights: [],
@@ -36,21 +54,31 @@ const parseLines = (value: string, first: "label" | "title", second: "image" | "
     })
     .filter((item) => item[first] && item[second]);
 
+const formatWaPhone = (phone: string) => {
+  const digits = phone.replace(/[^0-9]/g, "");
+  if (digits.length === 10) return `91${digits}`;
+  return digits.startsWith("91") ? digits : `91${digits}`;
+};
+
 export default function AdminPanel() {
   const [checking, setChecking] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
+  const [adminEmail, setAdminEmail] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
 
-  // Tab navigation: "opportunities" | "enquiries" | "history"
-  const [activeTab, setActiveTab] = useState<"opportunities" | "enquiries" | "history">("opportunities");
+  // Tab navigation: "opportunities" | "enquiries" | "articles" | "history"
+  const [activeTab, setActiveTab] = useState<"opportunities" | "enquiries" | "articles" | "history">("opportunities");
+
+  // Articles state
+  const [articles, setArticles] = useState<ManagedArticle[]>([]);
 
   // History state
   const [historyLogs, setHistoryLogs] = useState<ActivityLog[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyFilter, setHistoryFilter] = useState<"ALL" | "opportunity" | "enquiry">("ALL");
+  const [historyFilter, setHistoryFilter] = useState<"ALL" | "opportunity" | "enquiry" | "article">("ALL");
   const [historySearch, setHistorySearch] = useState("");
   const [undoingId, setUndoingId] = useState<number | null>(null);
 
@@ -61,18 +89,13 @@ export default function AdminPanel() {
   const [galleryItems, setGalleryItems] = useState<{ label: string; image: string }[]>([]);
   const [galleryText, setGalleryText] = useState("");
   const [highlightsText, setHighlightsText] = useState("");
-  const [uploadingPrimary, setUploadingPrimary] = useState(false);
-  const [uploadingGallery, setUploadingGallery] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [manualUrlMode, setManualUrlMode] = useState(false);
-  const [dragOverPrimary, setDragOverPrimary] = useState(false);
-  const primaryInputRef = useRef<HTMLInputElement>(null);
-  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [drawerSaveError, setDrawerSaveError] = useState<string | null>(null);
 
   // Enquiries state
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [enquiryQuery, setEnquiryQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [consentFilter, setConsentFilter] = useState<"All" | "Opted In" | "Enquiry Only">("All");
   const [selectedEnquiry, setSelectedEnquiry] = useState<Enquiry | null>(null);
 
   const loadOpportunities = async () => {
@@ -103,6 +126,22 @@ export default function AdminPanel() {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const loadArticles = async () => {
+    try {
+      const response = await fetch("/api/admin/articles", { cache: "no-store" });
+      if (response.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      const data = (await response.json()) as { articles?: ManagedArticle[] };
+      if (response.ok) {
+        setArticles(data.articles || []);
+      }
+    } catch (err) {
+      console.error("Failed to load articles:", err);
     }
   };
 
@@ -142,14 +181,16 @@ export default function AdminPanel() {
   };
 
   const loadAll = async () => {
-    await Promise.all([loadOpportunities(), loadEnquiries(), loadHistory()]);
+    await Promise.all([loadOpportunities(), loadEnquiries(), loadArticles(), loadHistory()]);
   };
 
   useEffect(() => {
     fetch("/api/admin/session", { cache: "no-store" })
       .then(async (response) => {
         if (response.ok) {
+          const data = (await response.json()) as { email?: string };
           setAuthenticated(true);
+          if (data.email) setAdminEmail(data.email);
           await loadAll();
         }
       })
@@ -172,7 +213,7 @@ export default function AdminPanel() {
   const filtered = useMemo(
     () =>
       items.filter((item) =>
-        `${item.name} ${item.location} ${item.category} ${item.status}`
+        `${item.name} ${item.projectName || ""} ${item.developerOwner || ""} ${item.location} ${item.category} ${item.status}`
           .toLowerCase()
           .includes(query.toLowerCase())
       ),
@@ -190,9 +231,13 @@ export default function AdminPanel() {
             .toLowerCase()
             .includes(enquiryQuery.toLowerCase());
         const matchesStatus = statusFilter === "All" || e.status === statusFilter;
-        return matchesQuery && matchesStatus;
+        const matchesConsent =
+          consentFilter === "All" ||
+          (consentFilter === "Opted In" && e.marketingConsent) ||
+          (consentFilter === "Enquiry Only" && !e.marketingConsent);
+        return matchesQuery && matchesStatus && matchesConsent;
       }),
-    [enquiries, enquiryQuery, statusFilter]
+    [enquiries, enquiryQuery, statusFilter, consentFilter]
   );
   const newEnquiriesCount = enquiries.filter((e) => e.status === "New").length;
 
@@ -232,6 +277,12 @@ export default function AdminPanel() {
         return <span className="admin-hist-badge status">Status Changed</span>;
       case "ENQUIRY_DELETE":
         return <span className="admin-hist-badge deleted">Enquiry Deleted</span>;
+      case "ARTICLE_CREATE":
+        return <span className="admin-hist-badge created">Article Created</span>;
+      case "ARTICLE_UPDATE":
+        return <span className="admin-hist-badge updated">Article Updated</span>;
+      case "ARTICLE_DELETE":
+        return <span className="admin-hist-badge deleted">Article Deleted</span>;
       case "UNDO":
         return <span className="admin-hist-badge undo">Reverted (Undo)</span>;
       default:
@@ -252,6 +303,7 @@ export default function AdminPanel() {
       const data = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(data.error || "Unable to sign in.");
       setAuthenticated(true);
+      setAdminEmail(email.trim().toLowerCase());
       setPassword("");
       await loadAll();
     } catch (error) {
@@ -264,6 +316,7 @@ export default function AdminPanel() {
   const logout = async () => {
     await fetch("/api/admin/logout", { method: "POST" });
     setAuthenticated(false);
+    setAdminEmail("");
     setItems([]);
     setEnquiries([]);
     setDraft(null);
@@ -276,8 +329,7 @@ export default function AdminPanel() {
     setGalleryItems(gList);
     setGalleryText(gList.map((g) => `${g.label} | ${g.image}`).join("\n"));
     setHighlightsText(item.highlights ? item.highlights.map((h) => `${h.title} | ${h.text}`).join("\n") : "");
-    setUploadError(null);
-    setManualUrlMode(false);
+    setDrawerSaveError(null);
   };
 
   const uploadFile = async (file: File): Promise<string> => {
@@ -289,91 +341,22 @@ export default function AdminPanel() {
     });
     const data = (await res.json()) as { error?: string; url?: string };
     if (!res.ok || !data.url) {
-      throw new Error(data.error || "Failed to upload image.");
+      throw new Error(data.error || "Failed to upload file.");
     }
     return data.url;
-  };
-
-  const handlePrimaryFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !draft) return;
-    setUploadingPrimary(true);
-    setUploadError(null);
-    try {
-      const url = await uploadFile(file);
-      setDraft((prev) => (prev ? { ...prev, image: url } : null));
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Upload failed.");
-    } finally {
-      setUploadingPrimary(false);
-      e.target.value = "";
-    }
-  };
-
-  const handleGalleryFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0 || !draft) return;
-    setUploadingGallery(true);
-    setUploadError(null);
-    try {
-      const uploaded: { label: string; image: string }[] = [];
-      for (const file of files) {
-        const url = await uploadFile(file);
-        const rawName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ").trim();
-        const label = rawName ? rawName.charAt(0).toUpperCase() + rawName.slice(1) : "Gallery Image";
-        uploaded.push({ label, image: url });
-      }
-      setGalleryItems((prev) => {
-        const next = [...prev, ...uploaded];
-        setGalleryText(next.map((g) => `${g.label} | ${g.image}`).join("\n"));
-        return next;
-      });
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Failed to upload gallery images.");
-    } finally {
-      setUploadingGallery(false);
-      e.target.value = "";
-    }
-  };
-
-  const updateGalleryLabel = (index: number, newLabel: string) => {
-    setGalleryItems((prev) => {
-      const next = [...prev];
-      next[index] = { ...next[index], label: newLabel };
-      setGalleryText(next.map((g) => `${g.label} | ${g.image}`).join("\n"));
-      return next;
-    });
-  };
-
-  const removeGalleryItem = (index: number) => {
-    setGalleryItems((prev) => {
-      const next = prev.filter((_, i) => i !== index);
-      setGalleryText(next.map((g) => `${g.label} | ${g.image}`).join("\n"));
-      return next;
-    });
-  };
-
-  const moveGalleryItem = (index: number, direction: -1 | 1) => {
-    setGalleryItems((prev) => {
-      const target = index + direction;
-      if (target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      const temp = next[index];
-      next[index] = next[target];
-      next[target] = temp;
-      setGalleryText(next.map((g) => `${g.label} | ${g.image}`).join("\n"));
-      return next;
-    });
   };
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!draft) return;
     if (!draft.image) {
-      setNotice({ type: "error", text: "Please upload or provide a primary cover image." });
+      const msg = "Please upload or provide a primary cover image.";
+      setDrawerSaveError(msg);
+      setNotice({ type: "error", text: msg });
       return;
     }
     setBusy(true);
+    setDrawerSaveError(null);
     setNotice(null);
     try {
       const parsedDraft = {
@@ -396,14 +379,16 @@ export default function AdminPanel() {
         text: draft.id ? "Opportunity updated." : "Opportunity created.",
       });
     } catch (error) {
-      setNotice({ type: "error", text: error instanceof Error ? error.message : "Unable to save opportunity." });
+      const msg = error instanceof Error ? error.message : "Unable to save opportunity.";
+      setDrawerSaveError(msg);
+      setNotice({ type: "error", text: msg });
     } finally {
       setBusy(false);
     }
   };
 
   const remove = async (item: ManagedOpportunity) => {
-    if (!window.confirm(`Delete “${item.name}”? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete â€œ${item.name}â€? You can restore it later from Action History.`)) return;
     setBusy(true);
     setNotice(null);
     try {
@@ -432,12 +417,12 @@ export default function AdminPanel() {
         setSelectedEnquiry({ ...selectedEnquiry, status });
       }
     } catch (err) {
-      alert("Unable to update status. Please try again.");
+      setNotice({ type: "error", text: "Unable to update status. Please try again." });
     }
   };
 
   const handleDeleteEnquiry = async (id: number, clientName: string) => {
-    if (!window.confirm(`Delete enquiry from “${clientName}”? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete enquiry from â€œ${clientName}â€? This cannot be undone.`)) return;
     try {
       const res = await fetch(`/api/admin/enquiries/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete enquiry.");
@@ -449,13 +434,61 @@ export default function AdminPanel() {
     }
   };
 
+  const handleWithdrawConsent = async (id: number, clientName: string) => {
+    if (!window.confirm(`Withdraw marketing consent for “${clientName}”?`)) return;
+    try {
+      const res = await fetch(`/api/admin/enquiries/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ marketingConsent: false }),
+      });
+      if (!res.ok) throw new Error("Failed to withdraw consent.");
+      const nowIso = new Date().toISOString();
+      setEnquiries((prev) =>
+        prev.map((e) => (e.id === id ? { ...e, marketingConsent: false, consentTimestamp: nowIso } : e))
+      );
+      if (selectedEnquiry && selectedEnquiry.id === id) {
+        setSelectedEnquiry({ ...selectedEnquiry, marketingConsent: false, consentTimestamp: nowIso });
+      }
+      setNotice({ type: "success", text: `Marketing consent withdrawn for ${clientName}.` });
+    } catch {
+      setNotice({ type: "error", text: "Unable to withdraw marketing consent." });
+    }
+  };
+
+  const exportEnquiriesCsv = () => {
+    const headers = ["ID", "Date", "Name", "Phone", "Email", "Category", "Source Page", "Status", "Marketing Consent", "Consent Timestamp", "Message"];
+    const escapeCsv = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = filteredEnquiries.map((e) => [
+      e.id,
+      e.createdAt,
+      e.name,
+      e.phone,
+      e.email,
+      e.category,
+      e.sourcePage,
+      e.status,
+      e.marketingConsent ? "Opted In" : "Enquiry Only",
+      e.consentTimestamp || "",
+      e.message,
+    ]);
+    const csv = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `novohoms-enquiries-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (checking)
     return (
       <main className="admin-shell admin-loading">
         <div className="admin-loader-mark" style={{ border: "none", background: "none", width: "auto", height: "auto" }}>
           <BrandMark size={44} />
         </div>
-        <p>Opening workspace…</p>
+        <p>Opening workspaceâ€¦</p>
       </main>
     );
 
@@ -507,10 +540,10 @@ export default function AdminPanel() {
               />
             </label>
             <button type="submit" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in to dashboard"}
-              <span>→</span>
+              {busy ? "Signing inâ€¦" : "Sign in to dashboard"}
+              <span>â†’</span>
             </button>
-            <a href="/">← Return to website</a>
+            <a href="/">â† Return to website</a>
           </form>
         </section>
       </main>
@@ -554,6 +587,17 @@ export default function AdminPanel() {
             )}
           </button>
           <button
+            className={activeTab === "articles" ? "active" : ""}
+            onClick={() => {
+              setActiveTab("articles");
+              loadArticles();
+            }}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <i>03</i> Articles
+            </span>
+          </button>
+          <button
             className={activeTab === "history" ? "active" : ""}
             onClick={() => {
               setActiveTab("history");
@@ -563,21 +607,21 @@ export default function AdminPanel() {
             }}
           >
             <span style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <i>03</i> Action History
+              <i>04</i> Action History
             </span>
           </button>
           <a href="/opportunities" target="_blank">
-            <i>↗</i> View live site
+            <i>â†—</i> View live site
           </a>
         </nav>
         <div className="admin-user">
-          <span>JS</span>
+          <span>{(adminEmail || "AD").slice(0, 2).toUpperCase()}</span>
           <div>
-            <b>Jigyasha Singh</b>
-            <small>Administrator</small>
+            <b>{adminEmail || "Administrator"}</b>
+            <small>Signed in</small>
           </div>
-          <button onClick={logout} aria-label="Sign out">
-            ↪
+          <button onClick={logout} aria-label="Sign out" title="Sign out">
+            â†ª
           </button>
         </div>
       </aside>
@@ -591,13 +635,13 @@ export default function AdminPanel() {
               <h1>Opportunities</h1>
             </div>
             <button className="admin-primary" onClick={() => openDraft(emptyDraft())}>
-              <span>＋</span> Add opportunity
+              <span>ï¼‹</span> Add opportunity
             </button>
           </header>
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>×</button>
+              <button onClick={() => setNotice(null)}>Ã—</button>
             </div>
           )}
           <div className="admin-stats">
@@ -629,7 +673,7 @@ export default function AdminPanel() {
                 <p>Control what appears in Opportunities.</p>
               </div>
               <label className="admin-search">
-                <span>⌕</span>
+                <span>âŒ•</span>
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -652,7 +696,7 @@ export default function AdminPanel() {
                     <div>
                       <b>{item.name}</b>
                       <small>
-                        {item.location} · {item.config}
+                        {item.location} Â· {item.config}
                       </small>
                     </div>
                   </div>
@@ -670,14 +714,14 @@ export default function AdminPanel() {
                       aria-label={`Preview ${item.name}`}
                       title="Preview page"
                     >
-                      ↗
+                      â†—
                     </a>
                     <button
                       className="danger"
                       onClick={() => remove(item)}
                       aria-label={`Delete ${item.name}`}
                     >
-                      ×
+                      Ã—
                     </button>
                   </div>
                 </article>
@@ -709,13 +753,13 @@ export default function AdminPanel() {
                 setNotice({ type: "success", text: "Enquiries refreshed." });
               }}
             >
-              <span>↻</span> Refresh Leads
+              <span>â†»</span> Refresh Leads
             </button>
           </header>
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>×</button>
+              <button onClick={() => setNotice(null)}>Ã—</button>
             </div>
           )}
           <div className="admin-stats">
@@ -768,31 +812,51 @@ export default function AdminPanel() {
                     </button>
                   ))}
                 </div>
+                <select
+                  value={consentFilter}
+                  onChange={(e) => setConsentFilter(e.target.value as "All" | "Opted In" | "Enquiry Only")}
+                  style={{
+                    height: 34,
+                    padding: "0 10px",
+                    border: "1px solid rgba(18,53,46,.15)",
+                    background: "white",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: "var(--admin-ink)",
+                  }}
+                >
+                  <option value="All">All Consent</option>
+                  <option value="Opted In">Marketing: Opted In</option>
+                  <option value="Enquiry Only">Enquiry Only</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={exportEnquiriesCsv}
+                  style={{
+                    height: 34,
+                    padding: "0 12px",
+                    border: "1px solid rgba(18,53,46,.2)",
+                    background: "white",
+                    color: "var(--admin-ink)",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  ↓ Export CSV
+                </button>
                 <label className="admin-search">
-                  <span>⌕</span>
+                  <span>âŒ•</span>
                   <input
                     value={enquiryQuery}
                     onChange={(e) => setEnquiryQuery(e.target.value)}
-                    placeholder="Search name, phone, msg…"
+                    placeholder="Search name, phone, msgâ€¦"
                   />
                 </label>
               </div>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "130px 1.4fr 1.2fr 2fr 130px 100px",
-                gap: 16,
-                padding: "12px 26px",
-                background: "#ecebe5",
-                fontSize: 9,
-                textTransform: "uppercase",
-                letterSpacing: ".14em",
-                color: "#788681",
-                fontWeight: 700,
-              }}
-            >
+            <div className="admin-enquiry-table-head">
               <span>Date</span>
               <span>Client details</span>
               <span>Category / Page</span>
@@ -812,24 +876,13 @@ export default function AdminPanel() {
                   hour: "2-digit",
                   minute: "2-digit",
                 });
-                const cleanPhone = e.phone.replace(/[^0-9]/g, "");
                 const waText = encodeURIComponent(
                   `Hi ${e.name}, this is from NOVOHOMS Advisory regarding your enquiry for ${e.category}. How can we assist you?`
                 );
-                const waLink = `https://wa.me/${cleanPhone.startsWith("91") ? cleanPhone : `91${cleanPhone}`}?text=${waText}`;
+                const waLink = `https://wa.me/${formatWaPhone(e.phone)}?text=${waText}`;
 
                 return (
-                  <article
-                    key={e.id}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "130px 1.4fr 1.2fr 2fr 130px 100px",
-                      gap: 16,
-                      alignItems: "center",
-                      padding: "17px 26px",
-                      borderBottom: "1px solid rgba(18,53,46,.085)",
-                    }}
-                  >
+                  <article key={e.id} className="admin-enquiry-row">
                     <div>
                       <b style={{ fontSize: 13, display: "block" }}>{dateStr}</b>
                       <small style={{ color: "#87928f", fontSize: 11 }}>{timeStr}</small>
@@ -866,6 +919,20 @@ export default function AdminPanel() {
                           {e.sourcePage}
                         </small>
                       )}
+                      <small
+                        style={{
+                          display: "inline-block",
+                          marginTop: 5,
+                          padding: "2px 7px",
+                          borderRadius: 2,
+                          fontSize: 10,
+                          fontWeight: 600,
+                          background: e.marketingConsent ? "#eefbf3" : "#f3f1eb",
+                          color: e.marketingConsent ? "#1b7340" : "#667771",
+                        }}
+                      >
+                        {e.marketingConsent ? "Marketing: Opted In" : "Enquiry Only"}
+                      </small>
                     </div>
 
                     <div>
@@ -913,10 +980,10 @@ export default function AdminPanel() {
                           cursor: "pointer",
                         }}
                       >
-                        <option value="New">● New</option>
-                        <option value="Contacted">● Contacted</option>
-                        <option value="Follow-up">● Follow-up</option>
-                        <option value="Closed">● Closed</option>
+                        <option value="New">â— New</option>
+                        <option value="Contacted">â— Contacted</option>
+                        <option value="Follow-up">â— Follow-up</option>
+                        <option value="Closed">â— Closed</option>
                       </select>
                     </div>
 
@@ -953,7 +1020,7 @@ export default function AdminPanel() {
                           fontSize: 13,
                         }}
                       >
-                        📞
+                        ðŸ“ž
                       </a>
                       <button
                         className="danger"
@@ -961,7 +1028,7 @@ export default function AdminPanel() {
                         title="Delete enquiry"
                         style={{ height: 30, width: 30 }}
                       >
-                        ×
+                        Ã—
                       </button>
                     </div>
                   </article>
@@ -979,7 +1046,26 @@ export default function AdminPanel() {
         </section>
       )}
 
-      {/* TAB 3: ACTION HISTORY & AUDIT LOG */}
+      {/* TAB 3: ARTICLES / JOURNAL */}
+      {activeTab === "articles" && (
+        <section className="admin-workspace">
+          {notice && (
+            <div className={`admin-notice ${notice.type}`}>
+              {notice.text}
+              <button onClick={() => setNotice(null)}>Ã—</button>
+            </div>
+          )}
+          <ArticlesManager
+            articles={articles}
+            opportunities={items}
+            uploadFile={uploadFile}
+            onRefresh={loadArticles}
+            onNotice={setNotice}
+          />
+        </section>
+      )}
+
+      {/* TAB 4: ACTION HISTORY & AUDIT LOG */}
       {activeTab === "history" && (
         <section className="admin-workspace">
           <header className="admin-topbar">
@@ -992,14 +1078,14 @@ export default function AdminPanel() {
               onClick={loadHistory}
               disabled={historyLoading}
             >
-              <span>↻</span> {historyLoading ? "Refreshing..." : "Refresh log"}
+              <span>â†»</span> {historyLoading ? "Refreshing..." : "Refresh log"}
             </button>
           </header>
 
           {notice && (
             <div className={`admin-notice ${notice.type}`}>
               {notice.text}
-              <button onClick={() => setNotice(null)}>×</button>
+              <button onClick={() => setNotice(null)}>Ã—</button>
             </div>
           )}
 
@@ -1056,7 +1142,7 @@ export default function AdminPanel() {
                   value={historyFilter}
                   onChange={(e) =>
                     setHistoryFilter(
-                      e.target.value as "ALL" | "opportunity" | "enquiry"
+                      e.target.value as "ALL" | "opportunity" | "enquiry" | "article"
                     )
                   }
                   style={{
@@ -1076,10 +1162,46 @@ export default function AdminPanel() {
                   <option value="enquiry">
                     Enquiries & Leads ({historyLogs.filter((h) => h.entityType === "enquiry").length})
                   </option>
+                  <option value="article">
+                    Articles ({historyLogs.filter((h) => h.entityType === "article").length})
+                  </option>
                 </select>
 
+                <select
+                  value={consentFilter}
+                  onChange={(e) => setConsentFilter(e.target.value as "All" | "Opted In" | "Enquiry Only")}
+                  style={{
+                    height: 34,
+                    padding: "0 10px",
+                    border: "1px solid rgba(18,53,46,.15)",
+                    background: "white",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: "var(--admin-ink)",
+                  }}
+                >
+                  <option value="All">All Consent</option>
+                  <option value="Opted In">Marketing: Opted In</option>
+                  <option value="Enquiry Only">Enquiry Only</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={exportEnquiriesCsv}
+                  style={{
+                    height: 34,
+                    padding: "0 12px",
+                    border: "1px solid rgba(18,53,46,.2)",
+                    background: "white",
+                    color: "var(--admin-ink)",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  ↓ Export CSV
+                </button>
                 <label className="admin-search">
-                  <span>⌕</span>
+                  <span>âŒ•</span>
                   <input
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
@@ -1136,7 +1258,7 @@ export default function AdminPanel() {
                             : "Reverted"
                         }
                       >
-                        ✓ Undone
+                        âœ“ Undone
                       </span>
                     ) : item.actionType !== "UNDO" ? (
                       <button
@@ -1145,10 +1267,10 @@ export default function AdminPanel() {
                         disabled={undoingId === item.id}
                         onClick={() => handleUndo(item)}
                       >
-                        {undoingId === item.id ? "Reverting…" : "↶ Undo"}
+                        {undoingId === item.id ? "Revertingâ€¦" : "â†¶ Undo"}
                       </button>
                     ) : (
-                      <span className="admin-revert-badge">—</span>
+                      <span className="admin-revert-badge">â€”</span>
                     )}
                   </div>
                 </article>
@@ -1214,7 +1336,7 @@ export default function AdminPanel() {
                 <p>Enquiry Details</p>
                 <h2>{selectedEnquiry.name}</h2>
               </div>
-              <button onClick={() => setSelectedEnquiry(null)}>×</button>
+              <button onClick={() => setSelectedEnquiry(null)}>Ã—</button>
             </header>
             <div style={{ padding: "30px 34px" }}>
               <p>
@@ -1237,6 +1359,23 @@ export default function AdminPanel() {
                 <b>Date Received:</b>{" "}
                 {new Date(selectedEnquiry.createdAt).toLocaleString("en-IN")}
               </p>
+              <p>
+                <b>Marketing Consent:</b>{" "}
+                <span
+                  style={{
+                    color: selectedEnquiry.marketingConsent ? "#1b7340" : "#667771",
+                    fontWeight: 600,
+                  }}
+                >
+                  {selectedEnquiry.marketingConsent ? "Opted In" : "Not Opted In (Enquiry Only)"}
+                </span>
+                {selectedEnquiry.consentTimestamp && (
+                  <small style={{ color: "#87928f", marginLeft: 8 }}>
+                    ({new Date(selectedEnquiry.consentTimestamp).toLocaleString("en-IN")}
+                    {selectedEnquiry.consentVersion ? ` Â· ${selectedEnquiry.consentVersion}` : ""})
+                  </small>
+                )}
+              </p>
               <div style={{ marginTop: 20 }}>
                 <b>Client Message:</b>
                 <p
@@ -1252,9 +1391,9 @@ export default function AdminPanel() {
                   {selectedEnquiry.message || "No message provided."}
                 </p>
               </div>
-              <div style={{ marginTop: 24, display: "flex", gap: 12 }}>
+              <div style={{ marginTop: 24, display: "flex", gap: 12, flexWrap: "wrap" }}>
                 <a
-                  href={`https://wa.me/${selectedEnquiry.phone.replace(/[^0-9]/g, "")}`}
+                  href={`https://wa.me/${formatWaPhone(selectedEnquiry.phone)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="button-link"
@@ -1269,6 +1408,26 @@ export default function AdminPanel() {
                 >
                   <span>Call {selectedEnquiry.phone}</span>
                 </a>
+                {selectedEnquiry.marketingConsent && (
+                  <button
+                    type="button"
+                    onClick={() => handleWithdrawConsent(selectedEnquiry.id, selectedEnquiry.name)}
+                    style={{
+                      border: "1px solid rgba(179,95,82,.4)",
+                      background: "#fdf2f2",
+                      color: "#9b1c1c",
+                      padding: "0 16px",
+                      minHeight: 50,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.1em",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Withdraw Marketing Consent
+                  </button>
+                )}
               </div>
             </div>
             <footer>
@@ -1282,396 +1441,21 @@ export default function AdminPanel() {
 
       {/* DRAWER FOR CREATING / EDITING OPPORTUNITY */}
       {draft && (
-        <div
-          className="admin-drawer-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setDraft(null);
-          }}
-        >
-          <form className="admin-drawer" onSubmit={save}>
-            <header>
-              <div>
-                <p>{draft.id ? "Edit opportunity" : "New opportunity"}</p>
-                <h2>{draft.id ? draft.name : "Create project"}</h2>
-              </div>
-              <button type="button" onClick={() => setDraft(null)} aria-label="Close editor">
-                ×
-              </button>
-            </header>
-            <div className="admin-form-scroll">
-              <section>
-                <h3>Project identity</h3>
-                <div className="admin-form-grid">
-                  <label>
-                    Project name
-                    <input
-                      value={draft.name}
-                      onChange={(e) => {
-                        const newName = e.target.value;
-                        if (!draft.id) {
-                          const autoSlug = newName
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, "-")
-                            .replace(/^-+|-+$/g, "");
-                          const currentAuto = draft.name
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, "-")
-                            .replace(/^-+|-+$/g, "");
-                          if (!draft.slug || draft.slug === currentAuto) {
-                            setDraft({ ...draft, name: newName, slug: autoSlug });
-                            return;
-                          }
-                        }
-                        setDraft({ ...draft, name: newName });
-                      }}
-                      required
-                    />
-                  </label>
-                  <label>
-                    URL slug
-                    <input
-                      value={draft.slug}
-                      onChange={(e) => setDraft({ ...draft, slug: e.target.value })}
-                      required
-                      placeholder="project-name"
-                    />
-                  </label>
-                  <label>
-                    Category
-                    <select
-                      value={draft.category}
-                      onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-                    >
-                      <option>Residential</option>
-                      <option>Commercial</option>
-                      <option>Land & plots</option>
-                      <option>Investment</option>
-                    </select>
-                  </label>
-                  <label>
-                    Location
-                    <input
-                      value={draft.location}
-                      onChange={(e) => setDraft({ ...draft, location: e.target.value })}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Eyebrow text
-                    <input
-                      value={draft.eyebrow}
-                      onChange={(e) => setDraft({ ...draft, eyebrow: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Configuration
-                    <input
-                      value={draft.config}
-                      onChange={(e) => setDraft({ ...draft, config: e.target.value })}
-                      placeholder="3 & 4 BHK"
-                    />
-                  </label>
-                </div>
-              </section>
-              <section>
-                <h3>Story and status</h3>
-                <label>
-                  Tagline
-                  <input
-                    value={draft.tagline}
-                    onChange={(e) => setDraft({ ...draft, tagline: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Summary
-                  <textarea
-                    rows={5}
-                    value={draft.summary}
-                    onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                  />
-                </label>
-                <div className="admin-form-grid">
-                  <label>
-                    Project status
-                    <input
-                      value={draft.status}
-                      onChange={(e) => setDraft({ ...draft, status: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Display order
-                    <input
-                      type="number"
-                      value={draft.sortOrder}
-                      onChange={(e) => setDraft({ ...draft, sortOrder: Number(e.target.value) })}
-                    />
-                  </label>
-                </div>
-              </section>
-              <section className="admin-images-section">
-                <div className="admin-section-header">
-                  <h3>Images</h3>
-                  {uploadError && <p className="admin-upload-error">{uploadError}</p>}
-                </div>
-
-                {/* PRIMARY COVER IMAGE */}
-                <div className="admin-field-group">
-                  <div className="admin-label-row">
-                    <span className="admin-field-label">
-                      Primary Cover Image <span className="admin-req-badge">Required</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="admin-link-toggle"
-                      onClick={() => setManualUrlMode(!manualUrlMode)}
-                    >
-                      {manualUrlMode ? "← Switch to file upload" : "Enter URL manually"}
-                    </button>
-                  </div>
-
-                  <input
-                    ref={primaryInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-                    style={{ display: "none" }}
-                    onChange={handlePrimaryFileChange}
-                  />
-
-                  {manualUrlMode ? (
-                    <input
-                      type="url"
-                      value={draft.image}
-                      onChange={(e) => setDraft({ ...draft, image: e.target.value })}
-                      placeholder="https://… or /api/media/…"
-                      className="admin-url-input"
-                    />
-                  ) : draft.image ? (
-                    <div className="admin-image-preview-card">
-                      <img
-                        src={draft.image}
-                        alt="Primary Preview"
-                        className="admin-image-preview-img"
-                      />
-                      <div className="admin-image-preview-overlay">
-                        <span className="admin-image-preview-tag">
-                          {draft.image.startsWith("/api/media") ? "Uploaded Image" : "Primary Image"}
-                        </span>
-                        <div className="admin-preview-actions">
-                          <button
-                            type="button"
-                            className="admin-preview-btn primary"
-                            disabled={uploadingPrimary}
-                            onClick={() => primaryInputRef.current?.click()}
-                          >
-                            {uploadingPrimary ? "Uploading…" : "🔄 Replace Image"}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-preview-btn danger"
-                            disabled={uploadingPrimary}
-                            onClick={() => setDraft({ ...draft, image: "" })}
-                          >
-                            ✕ Remove
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className={`admin-image-upload-zone ${dragOverPrimary ? "is-drag-over" : ""}`}
-                      onClick={() => !uploadingPrimary && primaryInputRef.current?.click()}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragOverPrimary(true);
-                      }}
-                      onDragLeave={() => setDragOverPrimary(false)}
-                      onDrop={async (e) => {
-                        e.preventDefault();
-                        setDragOverPrimary(false);
-                        const file = e.dataTransfer.files?.[0];
-                        if (!file || !draft) return;
-                        setUploadingPrimary(true);
-                        setUploadError(null);
-                        try {
-                          const url = await uploadFile(file);
-                          setDraft((prev) => (prev ? { ...prev, image: url } : null));
-                        } catch (err) {
-                          setUploadError(err instanceof Error ? err.message : "Upload failed.");
-                        } finally {
-                          setUploadingPrimary(false);
-                        }
-                      }}
-                    >
-                      {uploadingPrimary ? (
-                        <div className="admin-upload-loader">
-                          <div className="admin-spinner" />
-                          <p>Uploading primary image to media library…</p>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="admin-upload-icon">
-                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                              <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
-                              <circle cx="9" cy="9" r="2"/>
-                              <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
-                            </svg>
-                          </div>
-                          <b className="admin-upload-title">Click to browse or drag & drop image</b>
-                          <p className="admin-upload-sub">Supports PNG, JPG, WebP, AVIF up to 12MB</p>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* GALLERY IMAGES */}
-                <div className="admin-field-group" style={{ marginTop: 26 }}>
-                  <div className="admin-label-row">
-                    <div>
-                      <span className="admin-field-label">Gallery Images</span>
-                      <small className="admin-field-desc">
-                        Showcase interior, exterior, architecture & amenities.
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="admin-upload-btn"
-                      disabled={uploadingGallery}
-                      onClick={() => galleryInputRef.current?.click()}
-                    >
-                      {uploadingGallery ? "Uploading…" : "＋ Upload Photos"}
-                    </button>
-                  </div>
-
-                  <input
-                    ref={galleryInputRef}
-                    type="file"
-                    multiple
-                    accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-                    style={{ display: "none" }}
-                    onChange={handleGalleryFilesChange}
-                  />
-
-                  {uploadingGallery && (
-                    <div className="admin-upload-loader-small">
-                      <div className="admin-spinner small" />
-                      <span>Uploading gallery photos to media library…</span>
-                    </div>
-                  )}
-
-                  {galleryItems.length > 0 ? (
-                    <div className="admin-gallery-list">
-                      {galleryItems.map((item, index) => (
-                        <div key={`${item.image}-${index}`} className="admin-gallery-row">
-                          <img
-                            src={item.image}
-                            alt=""
-                            className="admin-gallery-thumb"
-                          />
-                          <div className="admin-gallery-input-wrap">
-                            <label className="admin-gallery-item-label">
-                              Caption / Label
-                              <input
-                                type="text"
-                                value={item.label}
-                                placeholder="e.g. Grand Entrance, Living Room"
-                                onChange={(e) => updateGalleryLabel(index, e.target.value)}
-                              />
-                            </label>
-                          </div>
-                          <div className="admin-gallery-actions">
-                            <button
-                              type="button"
-                              title="Move Up"
-                              disabled={index === 0}
-                              onClick={() => moveGalleryItem(index, -1)}
-                              className="admin-gallery-action-btn"
-                            >
-                              ↑
-                            </button>
-                            <button
-                              type="button"
-                              title="Move Down"
-                              disabled={index === galleryItems.length - 1}
-                              onClick={() => moveGalleryItem(index, 1)}
-                              className="admin-gallery-action-btn"
-                            >
-                              ↓
-                            </button>
-                            <button
-                              type="button"
-                              title="Remove"
-                              onClick={() => removeGalleryItem(index)}
-                              className="admin-gallery-action-btn danger"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div
-                      className="admin-gallery-empty-zone"
-                      onClick={() => !uploadingGallery && galleryInputRef.current?.click()}
-                    >
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
-                        <path d="M12 12v9"/>
-                        <path d="m16 16-4-4-4 4"/>
-                      </svg>
-                      <span>No gallery images uploaded yet. Click &quot;＋ Upload Photos&quot; to select images.</span>
-                    </div>
-                  )}
-                </div>
-              </section>
-              <section>
-                <h3>Highlights</h3>
-                <label>
-                  Project highlights <small>One per line: Title | Description</small>
-                  <textarea
-                    rows={6}
-                    value={highlightsText}
-                    onChange={(e) => setHighlightsText(e.target.value)}
-                    placeholder="Prime location | Close to everyday conveniences."
-                  />
-                </label>
-              </section>
-              <section className="admin-switches">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.published}
-                    onChange={(e) => setDraft({ ...draft, published: e.target.checked })}
-                  />
-                  <span>
-                    <b>Published</b>
-                    <small>Visible on the public website</small>
-                  </span>
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.featured}
-                    onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
-                  />
-                  <span>
-                    <b>Featured</b>
-                    <small>Prioritize this project in listings</small>
-                  </span>
-                </label>
-              </section>
-            </div>
-            <footer>
-              <button type="button" onClick={() => setDraft(null)}>
-                Cancel
-              </button>
-              <button className="admin-primary" type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save opportunity"}
-              </button>
-            </footer>
-          </form>
-        </div>
+        <OpportunityEditorDrawer
+          draft={draft}
+          setDraft={setDraft}
+          galleryItems={galleryItems}
+          setGalleryItems={setGalleryItems}
+          galleryText={galleryText}
+          setGalleryText={setGalleryText}
+          highlightsText={highlightsText}
+          setHighlightsText={setHighlightsText}
+          busy={busy}
+          saveError={drawerSaveError}
+          uploadFile={uploadFile}
+          onSave={save}
+          onClose={() => setDraft(null)}
+        />
       )}
     </main>
   );

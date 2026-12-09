@@ -3,7 +3,12 @@
 import { CSSProperties, FormEvent, ReactNode, useState } from "react";
 import { Reveal } from "./Reveal";
 import { ButtonLink } from "./SiteShell";
-import { whatsapp } from "@/data/site";
+import {
+  FORM_CONSENT_VERSION,
+  FormPrivacyNotice,
+  MarketingConsentCheckbox,
+  trackLeadConversion,
+} from "./FormConsentBlock";
 
 export function PageHero({
   eyebrow,
@@ -95,6 +100,7 @@ export function EnquiryForm({
     partnership ? "Project marketing" : propertyTitle || "Residential"
   );
   const [message, setMessage] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +109,15 @@ export function EnquiryForm({
     e.preventDefault();
     if (!name.trim() || !phone.trim()) {
       setError("Please provide your name and contact phone number.");
+      return;
+    }
+    const phoneDigits = phone.replace(/\D/g, "");
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setError("Please enter a valid phone number (7 to 15 digits).");
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Please enter a valid email address.");
       return;
     }
     setBusy(true);
@@ -125,12 +140,15 @@ export function EnquiryForm({
           category,
           message: message.trim(),
           sourcePage,
+          marketingConsent,
+          consentVersion: FORM_CONSENT_VERSION,
         }),
       });
 
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to submit enquiry.");
 
+      trackLeadConversion(sourcePage, category);
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -200,6 +218,7 @@ export function EnquiryForm({
               setPhone("");
               setEmail("");
               setMessage("");
+              setMarketingConsent(false);
             }}
             className="button-link"
             style={{ background: "transparent", color: "var(--ink)", border: "1px solid var(--line)" }}
@@ -293,12 +312,20 @@ export function EnquiryForm({
           />
         </div>
         <div className="field full">
+          <MarketingConsentCheckbox
+            id={`marketing-consent-${propertyTitle ? "property" : partnership ? "partner" : "contact"}`}
+            checked={marketingConsent}
+            onChange={setMarketingConsent}
+          />
+        </div>
+        <div className="field full">
           <button className="button-link" type="submit" disabled={busy} style={{ width: "100%" }}>
             <span>{busy ? "Submitting enquiry…" : "Send enquiry"}</span>
             <svg viewBox="0 0 24 24">
               <path d="M5 12h13M13 6l6 6-6 6" />
             </svg>
           </button>
+          <FormPrivacyNotice />
         </div>
       </div>
     </form>

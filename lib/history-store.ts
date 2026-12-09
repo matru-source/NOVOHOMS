@@ -6,9 +6,12 @@ export type ActionType =
   | "OPPORTUNITY_DELETE"
   | "ENQUIRY_STATUS_UPDATE"
   | "ENQUIRY_DELETE"
+  | "ARTICLE_CREATE"
+  | "ARTICLE_UPDATE"
+  | "ARTICLE_DELETE"
   | "UNDO";
 
-export type EntityType = "opportunity" | "enquiry" | "media";
+export type EntityType = "opportunity" | "enquiry" | "article" | "media";
 
 export type ActivityLog = {
   id: number;
@@ -113,7 +116,7 @@ export async function recordActivity(data: {
   try {
     await ensureHistorySchema();
     const sql = database();
-    const actor = data.actorEmail || "Jigyasha Singh";
+    const actor = data.actorEmail || "Admin";
     const beforeJson = data.beforeState ? JSON.stringify(data.beforeState) : null;
     const afterJson = data.afterState ? JSON.stringify(data.afterState) : null;
 
@@ -178,7 +181,7 @@ export async function undoActivity(
       const b = log.beforeState;
       const oppId = Number(log.entityId);
 
-      await sql`
+      const updatedRows = (await sql`
         UPDATE opportunities SET
           slug = ${String(b.slug || "")},
           name = ${String(b.name || "")},
@@ -189,6 +192,18 @@ export async function undoActivity(
           config = ${String(b.config || "")},
           status = ${String(b.status || "")},
           category = ${String(b.category || "Residential")},
+          project_name = ${String(b.projectName || "")},
+          developer_owner = ${String(b.developerOwner || "")},
+          short_description = ${String(b.shortDescription || "")},
+          detailed_sections_json = ${JSON.stringify(b.detailedSections || {})},
+          price_label = ${String(b.priceLabel || "")},
+          brochure_url = ${String(b.brochureUrl || "")},
+          floor_plan_url = ${String(b.floorPlanUrl || "")},
+          site_visit_available = ${b.siteVisitAvailable !== false},
+          seo_title = ${String(b.seoTitle || "")},
+          seo_description = ${String(b.seoDescription || "")},
+          category_details_json = ${JSON.stringify(b.categoryDetails || {})},
+          internal_data_json = ${JSON.stringify(b.internalData || {})},
           image = ${String(b.image || "")},
           gallery_json = ${JSON.stringify(b.gallery || [])},
           highlights_json = ${JSON.stringify(b.highlights || [])},
@@ -197,7 +212,12 @@ export async function undoActivity(
           sort_order = ${Number(b.sortOrder) || 0},
           updated_at = NOW()
         WHERE id = ${oppId}
-      `;
+        RETURNING id
+      `) as { id: string | number }[];
+
+      if (!updatedRows.length) {
+        throw new Error("Cannot undo: this opportunity no longer exists.");
+      }
 
       await recordActivity({
         actionType: "UNDO",
@@ -215,10 +235,19 @@ export async function undoActivity(
       if (!log.beforeState) throw new Error("No previous state available to restore.");
       const b = log.beforeState;
 
+      const restoreSlug = String(b.slug || "");
+      const conflict = (await sql`SELECT id FROM opportunities WHERE slug = ${restoreSlug} LIMIT 1`) as { id: string | number }[];
+      if (conflict.length > 0) {
+        throw new Error(`Cannot restore: an opportunity with slug "${restoreSlug}" already exists.`);
+      }
+
       // Re-insert the deleted opportunity
       const inserted = (await sql`
         INSERT INTO opportunities (
           slug, name, eyebrow, location, tagline, summary, config, status, category,
+          project_name, developer_owner, short_description, detailed_sections_json,
+          price_label, brochure_url, floor_plan_url, site_visit_available,
+          seo_title, seo_description, category_details_json, internal_data_json,
           image, gallery_json, highlights_json, published, featured, sort_order
         ) VALUES (
           ${String(b.slug || "")},
@@ -230,6 +259,18 @@ export async function undoActivity(
           ${String(b.config || "")},
           ${String(b.status || "")},
           ${String(b.category || "Residential")},
+          ${String(b.projectName || "")},
+          ${String(b.developerOwner || "")},
+          ${String(b.shortDescription || "")},
+          ${JSON.stringify(b.detailedSections || {})},
+          ${String(b.priceLabel || "")},
+          ${String(b.brochureUrl || "")},
+          ${String(b.floorPlanUrl || "")},
+          ${b.siteVisitAvailable !== false},
+          ${String(b.seoTitle || "")},
+          ${String(b.seoDescription || "")},
+          ${JSON.stringify(b.categoryDetails || {})},
+          ${JSON.stringify(b.internalData || {})},
           ${String(b.image || "")},
           ${JSON.stringify(b.gallery || [])},
           ${JSON.stringify(b.highlights || [])},
@@ -276,7 +317,10 @@ export async function undoActivity(
       const prevStatus = String(log.beforeState.status);
       const enqId = Number(log.entityId);
 
-      await sql`UPDATE enquiries SET status = ${prevStatus} WHERE id = ${enqId}`;
+      const updatedEnq = (await sql`UPDATE enquiries SET status = ${prevStatus} WHERE id = ${enqId} RETURNING id`) as { id: string | number }[];
+      if (!updatedEnq.length) {
+        throw new Error("Cannot undo: this enquiry no longer exists.");
+      }
 
       await recordActivity({
         actionType: "UNDO",
@@ -314,6 +358,97 @@ export async function undoActivity(
         entityId: Number(inserted[0].id),
         entityName: log.entityName,
         description: `Restored deleted enquiry from "${log.entityName}"`,
+        actorEmail,
+      });
+      break;
+    }
+
+    case "ARTICLE_UPDATE": {
+      if (!log.beforeState) throw new Error("No previous article state available to restore.");
+      const b = log.beforeState;
+      const artId = Number(log.entityId);
+      const updatedArt = (await sql`
+        UPDATE articles SET
+          title = ${String(b.title || "")},
+          slug = ${String(b.slug || "")},
+          category = ${String(b.category || "Market Intelligence")},
+          short_description = ${String(b.shortDescription || "")},
+          featured_image = ${String(b.featuredImage || "/why-price.webp")},
+          image_alt = ${String(b.imageAlt || "")},
+          author = ${String(b.author || "NOVOHOMS Advisory")},
+          published_at = ${b.publishedAt ? String(b.publishedAt) : null},
+          content = ${String(b.content || "")},
+          key_takeaways_json = ${JSON.stringify(b.keyTakeaways || [])},
+          related_articles_json = ${JSON.stringify(b.relatedArticles || [])},
+          related_properties_json = ${JSON.stringify(b.relatedProperties || [])},
+          seo_title = ${String(b.seoTitle || "")},
+          seo_description = ${String(b.seoDescription || "")},
+          sources = ${String(b.sources || "")},
+          disclaimer = ${String(b.disclaimer || "")},
+          featured = ${Boolean(b.featured)},
+          status = ${String(b.status || "draft")},
+          updated_at = NOW()
+        WHERE id = ${artId}
+        RETURNING id
+      `) as { id: string | number }[];
+      if (!updatedArt.length) throw new Error("Cannot undo: this article no longer exists.");
+      await recordActivity({
+        actionType: "UNDO",
+        entityType: "article",
+        entityId: artId,
+        entityName: log.entityName,
+        description: `Reverted updates to article "${log.entityName}"`,
+        actorEmail,
+      });
+      break;
+    }
+
+    case "ARTICLE_DELETE": {
+      if (!log.beforeState) throw new Error("No previous article state available to restore.");
+      const b = log.beforeState;
+      const restoreSlug = String(b.slug || "");
+      const conflict = (await sql`SELECT id FROM articles WHERE slug = ${restoreSlug} LIMIT 1`) as { id: string | number }[];
+      if (conflict.length > 0) {
+        throw new Error(`Cannot restore: an article with slug "${restoreSlug}" already exists.`);
+      }
+      const inserted = (await sql`
+        INSERT INTO articles (
+          title, slug, category, short_description, featured_image, image_alt,
+          author, published_at, content, key_takeaways_json, related_articles_json,
+          related_properties_json, seo_title, seo_description, sources, disclaimer,
+          featured, status
+        ) VALUES (
+          ${String(b.title || "")}, ${restoreSlug}, ${String(b.category || "Market Intelligence")},
+          ${String(b.shortDescription || "")}, ${String(b.featuredImage || "/why-price.webp")},
+          ${String(b.imageAlt || "")}, ${String(b.author || "NOVOHOMS Advisory")},
+          ${b.publishedAt ? String(b.publishedAt) : null}, ${String(b.content || "")},
+          ${JSON.stringify(b.keyTakeaways || [])}, ${JSON.stringify(b.relatedArticles || [])},
+          ${JSON.stringify(b.relatedProperties || [])}, ${String(b.seoTitle || "")},
+          ${String(b.seoDescription || "")}, ${String(b.sources || "")}, ${String(b.disclaimer || "")},
+          ${Boolean(b.featured)}, ${String(b.status || "draft")}
+        )
+        RETURNING id
+      `) as { id: string | number }[];
+      await recordActivity({
+        actionType: "UNDO",
+        entityType: "article",
+        entityId: Number(inserted[0].id),
+        entityName: log.entityName,
+        description: `Restored deleted article "${log.entityName}"`,
+        actorEmail,
+      });
+      break;
+    }
+
+    case "ARTICLE_CREATE": {
+      const artId = Number(log.entityId);
+      await sql`DELETE FROM articles WHERE id = ${artId}`;
+      await recordActivity({
+        actionType: "UNDO",
+        entityType: "article",
+        entityId: artId,
+        entityName: log.entityName,
+        description: `Reverted creation of article "${log.entityName}" (removed)`,
         actorEmail,
       });
       break;

@@ -10,16 +10,24 @@ export function AssistantPeek() {
   const pathname = usePathname();
   // stage: 'idle' | 'monkey' | 'message' | 'retreating'
   const [stage, setStage] = useState<"idle" | "monkey" | "message" | "retreating">("idle");
-  const idleTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const messageTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const dismissTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const stageRef = useRef<"idle" | "monkey" | "message" | "retreating">("idle");
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messageTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retreatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const appearanceCountRef = useRef(0);
+
+  const updateStage = (next: "idle" | "monkey" | "message" | "retreating") => {
+    stageRef.current = next;
+    setStage(next);
+  };
 
   // Clear all pending timers
   const clearTimers = () => {
     if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
     if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
     if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    if (retreatTimerRef.current) clearTimeout(retreatTimerRef.current);
   };
 
   // Schedule the monkey appearance after idle duration without scrolling
@@ -32,11 +40,11 @@ export function AssistantPeek() {
       appearanceCountRef.current += 1;
 
       // 1. Monkey appears from the right
-      setStage("monkey");
+      updateStage("monkey");
 
       // 2. Exactly 1 second later: deliver speech bubble message
       messageTimerRef.current = setTimeout(() => {
-        setStage("message");
+        updateStage("message");
 
         // 3. Auto-retreat after 4.5 seconds if no click or scroll
         dismissTimerRef.current = setTimeout(() => {
@@ -49,10 +57,11 @@ export function AssistantPeek() {
   const retreat = (scheduleNext = true) => {
     if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
     if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    if (retreatTimerRef.current) clearTimeout(retreatTimerRef.current);
 
-    setStage("retreating");
-    setTimeout(() => {
-      setStage("idle");
+    updateStage("retreating");
+    retreatTimerRef.current = setTimeout(() => {
+      updateStage("idle");
       // If user remains idle without scrolling, schedule next appearance in 10s (max 3 per page)
       if (scheduleNext && appearanceCountRef.current < MAX_PAGE_ARRIVALS) {
         scheduleAppearance(10000);
@@ -63,7 +72,7 @@ export function AssistantPeek() {
   // Reset count and start timer whenever user navigates to a new page
   useEffect(() => {
     appearanceCountRef.current = 0;
-    setStage("idle");
+    updateStage("idle");
     clearTimers();
     scheduleAppearance(5000);
 
@@ -76,12 +85,9 @@ export function AssistantPeek() {
   useEffect(() => {
     const handleScroll = () => {
       // If monkey or message is currently shown, dismiss it immediately
-      setStage((prev) => {
-        if (prev === "monkey" || prev === "message") {
-          retreat(false);
-        }
-        return prev;
-      });
+      if (stageRef.current === "monkey" || stageRef.current === "message") {
+        retreat(false);
+      }
 
       // If under maximum arrivals on this page, wait for 10 seconds of idle
       if (appearanceCountRef.current < MAX_PAGE_ARRIVALS) {
@@ -102,7 +108,7 @@ export function AssistantPeek() {
     const assistantWa =
       "https://wa.me/919777958275?text=" +
       encodeURIComponent("Hi NOVOHOMS, I'd like to speak with an assistant.");
-    window.open(assistantWa, "_blank");
+    window.open(assistantWa, "_blank", "noopener,noreferrer");
   };
 
   if (stage === "idle") return null;

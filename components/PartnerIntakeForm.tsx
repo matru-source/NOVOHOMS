@@ -2,6 +2,12 @@
 
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { Reveal } from "./Reveal";
+import {
+  FORM_CONSENT_VERSION,
+  FormPrivacyNotice,
+  MarketingConsentCheckbox,
+  trackLeadConversion,
+} from "./FormConsentBlock";
 
 interface CustomSelectProps {
   value: string;
@@ -35,8 +41,26 @@ function CustomSelect({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [open]);
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      const idx = options.indexOf(value);
+      const nextIdx = e.key === "ArrowDown" ? Math.min(options.length - 1, idx + 1) : Math.max(0, idx - 1);
+      onChange(options[nextIdx]);
+    } else if (e.key === "Enter" && open) {
+      e.preventDefault();
+      setOpen(false);
+    }
+  };
+
   return (
-    <div className={`partner-custom-select-wrap ${className}`} ref={containerRef}>
+    <div className={`partner-custom-select-wrap ${className}`} ref={containerRef} onKeyDown={handleKeyDown}>
       <button
         type="button"
         className={`partner-custom-select-trigger ${open ? "is-open" : ""}`}
@@ -130,6 +154,7 @@ export function PartnerIntakeForm() {
   const [companyName, setCompanyName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -138,13 +163,22 @@ export function PartnerIntakeForm() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) {
+      setError("Please enter your full name.");
       const el = document.getElementById("partner-full-name");
       el?.focus();
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     if (!phone.trim()) {
+      setError("Please enter your phone number.");
       const el = document.getElementById("partner-phone");
+      el?.focus();
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Please enter a valid email address.");
+      const el = document.getElementById("partner-email");
       el?.focus();
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
@@ -176,12 +210,15 @@ export function PartnerIntakeForm() {
           category: `Partner: ${marketType}`,
           message: formattedMessage,
           sourcePage: "Partner Page - Opportunity Intake",
+          marketingConsent,
+          consentVersion: FORM_CONSENT_VERSION,
         }),
       });
 
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to submit opportunity.");
 
+      trackLeadConversion("Partner Intake", marketType);
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -247,6 +284,7 @@ export function PartnerIntakeForm() {
                     setSize("");
                     setPrice("");
                     setCompanyName("");
+                    setMarketingConsent(false);
                   }}
                   className="partner-reset-btn"
                 >
@@ -464,8 +502,15 @@ export function PartnerIntakeForm() {
                 </div>
               </div>
 
-              {/* Submit Button */}
+              {/* Marketing Consent & Submit Button */}
               <div className="partner-submit-row">
+                <div style={{ maxWidth: 640, width: "100%", marginBottom: 20 }}>
+                  <MarketingConsentCheckbox
+                    id="partner-marketing-consent"
+                    checked={marketingConsent}
+                    onChange={setMarketingConsent}
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={busy}
@@ -473,6 +518,9 @@ export function PartnerIntakeForm() {
                 >
                   {busy ? "Submitting Opportunity..." : "Explore a Partnership →"}
                 </button>
+                <div style={{ maxWidth: 640, width: "100%" }}>
+                  <FormPrivacyNotice />
+                </div>
                 {error && (
                   <p className="partner-submit-error" role="alert">
                     {error}

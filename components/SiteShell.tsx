@@ -215,6 +215,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
             <a href={socialLinks.linkedin} target="_blank" rel="noreferrer">
               LinkedIn
             </a>
+            <a href={socialLinks.youtube} target="_blank" rel="noreferrer">
+              YouTube
+            </a>
             <a href={whatsapp} target="_blank" rel="noreferrer">
               WhatsApp
             </a>

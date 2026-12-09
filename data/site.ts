@@ -98,4 +98,5 @@ export const socialLinks = {
   instagram: "https://www.instagram.com/novohoms?stkn=YnFvZzVrcGRrM2x6",
   facebook: "https://www.facebook.com/share/1E3umubzjQ/",
   linkedin: "https://www.linkedin.com/company/novohoms/",
+  youtube: "https://www.youtube.com/@novohoms",
 };

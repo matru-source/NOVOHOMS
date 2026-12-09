@@ -30,10 +30,16 @@ function safeEqual(a: string, b: string) {
   return diff === 0;
 }
 
-export function checkRateLimit(key: string) {
-  const now = Date.now(); const current = attempts.get(key);
-  if (!current || current.resetAt < now) { attempts.set(key, { count: 1, resetAt: now + 15 * 60_000 }); return true; }
-  if (current.count >= 8) return false; current.count += 1; return true;
+export function checkRateLimit(key: string, maxAttempts = 8, windowMs = 15 * 60_000) {
+  const now = Date.now();
+  if (attempts.size > 500) {
+    for (const [k, v] of attempts) {
+      if (v.resetAt < now) attempts.delete(k);
+    }
+  }
+  const current = attempts.get(key);
+  if (!current || current.resetAt < now) { attempts.set(key, { count: 1, resetAt: now + windowMs }); return true; }
+  if (current.count >= maxAttempts) return false; current.count += 1; return true;
 }
 
 export async function verifyCredentials(email: string, password: string) {
@@ -60,4 +66,8 @@ export async function getAdminSession() {
 }
 
 export async function requireAdmin() { const session = await getAdminSession(); if (!session) throw new Error("UNAUTHORIZED"); return session; }
-export function sameOrigin(request: Request) { const origin = request.headers.get("origin"); return !origin || origin === new URL(request.url).origin; }
+export function sameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  return origin === new URL(request.url).origin;
+}

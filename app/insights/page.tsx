@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CTA, PageHero } from "@/components/InnerPage";
 import { Reveal } from "@/components/Reveal";
+import { ensureInitialArticles, listArticles, type ManagedArticle } from "@/lib/article-store";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Journal & Market Intelligence — Bhubaneswar Real Estate",
@@ -61,7 +64,22 @@ const perspectiveGuides = [
   },
 ];
 
-export default function InsightsPage() {
+export default async function InsightsPage() {
+  let cmsArticles: ManagedArticle[] = [];
+  try {
+    await ensureInitialArticles();
+    cmsArticles = await listArticles(false);
+  } catch {
+    cmsArticles = [];
+  }
+
+  const flagshipCms = cmsArticles.find(
+    (a) => a.slug === "the-novohoms-view-price-isnt-the-same-as-value"
+  );
+  const additionalArticles = cmsArticles.filter(
+    (a) => a.slug !== "the-novohoms-view-price-isnt-the-same-as-value"
+  );
+
   return (
     <>
       <PageHero
@@ -84,20 +102,70 @@ export default function InsightsPage() {
           className="article-feature"
           href="/insights/the-novohoms-view-price-isnt-the-same-as-value"
         >
-          <div className="article-feature-image" />
+          <div
+            className="article-feature-image"
+            style={
+              flagshipCms?.featuredImage
+                ? { backgroundImage: `url('${flagshipCms.featuredImage}')` }
+                : undefined
+            }
+          />
           <div>
-            <span>Market insights · 8 min read</span>
+            <span>{flagshipCms?.category || "Market insights"} · 8 min read</span>
             <h2>
-              Why price isn&apos;t
-              <br />
-              the same as <em>value.</em>
+              {flagshipCms?.title ? (
+                flagshipCms.title
+              ) : (
+                <>
+                  Why price isn&apos;t
+                  <br />
+                  the same as <em>value.</em>
+                </>
+              )}
             </h2>
             <p>
-              A deeper look at what creates value in real estate—and why it matters.
+              {flagshipCms?.shortDescription ||
+                "A deeper look at what creates value in real estate—and why it matters."}
             </p>
             <b>Read article ↗</b>
           </div>
         </Link>
+
+        {additionalArticles.length > 0 && (
+          <div className="insights-cms-grid">
+            {additionalArticles.map((article, idx) => (
+              <Reveal delay={idx * 60} key={article.slug}>
+                <Link href={`/insights/${article.slug}`} className="insights-cms-card">
+                  <div className="insights-cms-img">
+                    <img
+                      src={article.featuredImage}
+                      alt={article.imageAlt || article.title}
+                      loading="lazy"
+                    />
+                    {article.featured && <span className="insights-cms-badge">Featured</span>}
+                  </div>
+                  <div className="insights-cms-body">
+                    <p className="eyebrow" style={{ marginBottom: 8 }}>
+                      {article.category}
+                      {article.publishedAt
+                        ? ` · ${new Date(article.publishedAt).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}`
+                        : ""}
+                    </p>
+                    <h3>{article.title}</h3>
+                    {article.shortDescription && <p>{article.shortDescription}</p>}
+                    <span className="text-link">
+                      Read article <b>↗</b>
+                    </span>
+                  </div>
+                </Link>
+              </Reveal>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="content-section paper">

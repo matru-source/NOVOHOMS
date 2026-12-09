@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireAdmin, sameOrigin } from "@/lib/admin-auth";
-import { deleteEnquiry, updateEnquiryStatus } from "@/lib/enquiry-store";
+import {
+  deleteEnquiry,
+  updateEnquiryStatus,
+  withdrawEnquiryMarketingConsent,
+} from "@/lib/enquiry-store";
 
 const unauthorized = () => NextResponse.json({ error: "Please sign in again." }, { status: 401 });
+
+const ALLOWED_ENQUIRY_STATUSES = new Set(["New", "Contacted", "Follow-up", "Closed"]);
 
 export async function PATCH(
   request: Request,
@@ -10,12 +16,20 @@ export async function PATCH(
 ) {
   try {
     if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request." }, { status: 403 });
-    await requireAdmin();
+    const session = await requireAdmin();
     const id = Number((await params).id);
-    if (!Number.isInteger(id)) return NextResponse.json({ error: "Invalid ID." }, { status: 400 });
+    if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Invalid ID." }, { status: 400 });
     const body = await request.json().catch(() => ({}));
-    if (!body.status) return NextResponse.json({ error: "Status is required." }, { status: 400 });
-    await updateEnquiryStatus(id, body.status);
+
+    if (body.marketingConsent === false) {
+      await withdrawEnquiryMarketingConsent(id, session.email);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!body.status || !ALLOWED_ENQUIRY_STATUSES.has(String(body.status))) {
+      return NextResponse.json({ error: "Invalid status value." }, { status: 400 });
+    }
+    await updateEnquiryStatus(id, body.status, session.email);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") return unauthorized();
@@ -29,10 +43,10 @@ export async function DELETE(
 ) {
   try {
     if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request." }, { status: 403 });
-    await requireAdmin();
+    const session = await requireAdmin();
     const id = Number((await params).id);
-    if (!Number.isInteger(id)) return NextResponse.json({ error: "Invalid ID." }, { status: 400 });
-    await deleteEnquiry(id);
+    if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Invalid ID." }, { status: 400 });
+    await deleteEnquiry(id, session.email);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") return unauthorized();

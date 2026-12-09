@@ -224,7 +224,7 @@ export function MobileNavDrawer({ isOpen, onClose, isNavActive }: MobileNavDrawe
               </svg>
             </a>
             <a
-              href="https://www.youtube.com/@novohoms"
+              href={socialLinks.youtube}
               target="_blank"
               rel="noreferrer"
               aria-label="YouTube"

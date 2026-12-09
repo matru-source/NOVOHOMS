@@ -1,11 +1,18 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import {
+  FORM_CONSENT_VERSION,
+  FormPrivacyNotice,
+  MarketingConsentCheckbox,
+  trackLeadConversion,
+} from "./FormConsentBlock";
 
 export function CallbackForm() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [preferredTime, setPreferredTime] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -14,6 +21,11 @@ export function CallbackForm() {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) {
       setError("Please provide your name and contact phone number.");
+      return;
+    }
+    const phoneDigits = phone.replace(/\D/g, "");
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      setError("Please enter a valid phone number (7 to 15 digits).");
       return;
     }
     setBusy(true);
@@ -29,12 +41,15 @@ export function CallbackForm() {
           category: "Callback Request",
           message: `Preferred Time: ${preferredTime.trim() || "Anytime / Flexible"}`,
           sourcePage: "Contact Page — Prefer a Call",
+          marketingConsent,
+          consentVersion: FORM_CONSENT_VERSION,
         }),
       });
 
       const data = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to request callback.");
 
+      trackLeadConversion("Callback Request", "Callback");
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -61,6 +76,7 @@ export function CallbackForm() {
             setName("");
             setPhone("");
             setPreferredTime("");
+            setMarketingConsent(false);
           }}
           className="callback-submit"
           style={{ background: "#2e7d58", width: "auto", padding: "0 28px" }}
@@ -128,9 +144,17 @@ export function CallbackForm() {
           </datalist>
         </div>
 
+        <MarketingConsentCheckbox
+          id="cb-marketing-consent"
+          checked={marketingConsent}
+          onChange={setMarketingConsent}
+        />
+
         <button type="submit" className="callback-submit" disabled={busy}>
           {busy ? "Submitting…" : "Request a Callback"}
         </button>
+
+        <FormPrivacyNotice />
       </form>
     </div>
   );

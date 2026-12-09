@@ -13,8 +13,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     if (!sameOrigin(request)) return NextResponse.json({ error: "Invalid request." }, { status: 403 });
-    await requireAdmin();
-    const item = await createOpportunity(await request.json());
+    const session = await requireAdmin();
+    const item = await createOpportunity(await request.json(), session.email);
     return NextResponse.json({ opportunity: item }, { status: 201 });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") return unauthorized();

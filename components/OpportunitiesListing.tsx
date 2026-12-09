@@ -5,7 +5,7 @@ import { PropertyCard } from "./PropertyCard";
 import { Reveal } from "./Reveal";
 import { EmptyState } from "./EmptyState";
 import { whatsapp } from "@/data/site";
-import type { ManagedOpportunity } from "@/lib/opportunity-store";
+import type { PublicOpportunity } from "@/lib/opportunity-store";
 
 const categories = ["All", "Residential", "Land & plots", "Commercial", "Investment"] as const;
 
@@ -35,7 +35,7 @@ const emptyStateTexts: Record<string, { title: string; desc: string }> = {
 export function OpportunitiesListing({
   properties,
 }: {
-  properties: ManagedOpportunity[];
+  properties: PublicOpportunity[];
 }) {
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
 

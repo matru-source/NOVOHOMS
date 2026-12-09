@@ -27,10 +27,12 @@ export function MotionLayer() {
 
     let frame = 0;
     let lastY = window.scrollY;
+    let idleTimer = 0;
     const parallax = Array.from(document.querySelectorAll<HTMLElement>("[data-parallax]"));
     const tilts = Array.from(document.querySelectorAll<HTMLElement>("[data-tilt]"));
 
     const render = () => {
+      frame = 0;
       const y = window.scrollY;
       const velocity = Math.max(-18, Math.min(18, y - lastY));
       document.documentElement.style.setProperty("--scroll-velocity", `${velocity}`);
@@ -43,7 +45,14 @@ export function MotionLayer() {
         }
       });
       lastY = y;
-      frame = requestAnimationFrame(render);
+    };
+
+    const scheduleRender = () => {
+      if (!frame) frame = requestAnimationFrame(render);
+      window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        document.documentElement.style.setProperty("--scroll-velocity", "0");
+      }, 150);
     };
 
     const cleanups = tilts.map((node) => {
@@ -66,9 +75,14 @@ export function MotionLayer() {
       };
     });
 
-    frame = requestAnimationFrame(render);
+    render();
+    window.addEventListener("scroll", scheduleRender, { passive: true });
+    window.addEventListener("resize", scheduleRender, { passive: true });
     return () => {
-      cancelAnimationFrame(frame);
+      if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(idleTimer);
+      window.removeEventListener("scroll", scheduleRender);
+      window.removeEventListener("resize", scheduleRender);
       cleanups.forEach((cleanup) => cleanup());
     };
   }, [pathname]);

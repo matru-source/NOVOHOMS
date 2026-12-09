@@ -1,4 +1,5 @@
 import { MetadataRoute } from "next";
+import { listArticles } from "@/lib/article-store";
 import { listOpportunities } from "@/lib/opportunity-store";
 import { properties } from "@/data/site";
 
@@ -85,5 +86,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.9,
   }));
 
-  return [...staticRoutes, ...dynamicRoutes];
+  let articleSlugs: string[] = [];
+  try {
+    const liveArticles = await listArticles(false);
+    articleSlugs = liveArticles
+      .map((a) => a.slug)
+      .filter((s) => s !== "the-novohoms-view-price-isnt-the-same-as-value");
+  } catch {
+    articleSlugs = [];
+  }
+
+  const dynamicArticleRoutes: MetadataRoute.Sitemap = articleSlugs.map((slug) => ({
+    url: `${baseUrl}/insights/${slug}`,
+    lastModified: new Date(),
+    changeFrequency: "weekly",
+    priority: 0.8,
+  }));
+
+  return [...staticRoutes, ...dynamicRoutes, ...dynamicArticleRoutes];
 }

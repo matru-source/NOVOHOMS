@@ -3,7 +3,7 @@ import { Reveal } from "@/components/Reveal";
 
 export default function NotFound() {
   return (
-    <main style={{ minHeight: "85vh", padding: "140px clamp(24px, 7vw, 110px) 90px" }}>
+    <div style={{ minHeight: "85vh", padding: "140px clamp(24px, 7vw, 110px) 90px" }}>
       <Reveal>
         <EmptyState
           eyebrow="PAGE NOT FOUND · 404"
@@ -19,6 +19,6 @@ export default function NotFound() {
           }}
         />
       </Reveal>
-    </main>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { PageHero, CTA } from "@/components/InnerPage";
 import { OpportunitiesListing } from "@/components/OpportunitiesListing";
 import { Reveal } from "@/components/Reveal";
 import { properties } from "@/data/site";
-import { ensureInitialOpportunities, listOpportunities, ManagedOpportunity } from "@/lib/opportunity-store";
+import { ensureInitialOpportunities, listPublicOpportunities, type PublicOpportunity } from "@/lib/opportunity-store";
 
 export const metadata: Metadata = {
   title: "Curated Real Estate Opportunities in Bhubaneswar",
@@ -61,10 +61,21 @@ const expandingCategories = [
 ];
 
 export default async function OpportunitiesPage() {
-  let available: ManagedOpportunity[] = properties.map((p, i) => ({
+  let available: PublicOpportunity[] = properties.map((p, i) => ({
     ...p,
     id: i + 1,
     category: "Residential",
+    projectName: p.name,
+    developerOwner: "",
+    shortDescription: p.summary,
+    detailedSections: {},
+    priceLabel: "",
+    brochureUrl: "",
+    floorPlanUrl: "",
+    siteVisitAvailable: true,
+    seoTitle: "",
+    seoDescription: "",
+    categoryDetails: {},
     published: true,
     featured: i === 0,
     sortOrder: i,
@@ -73,7 +84,7 @@ export default async function OpportunitiesPage() {
 
   try {
     await ensureInitialOpportunities();
-    available = await listOpportunities(false);
+    available = await listPublicOpportunities();
   } catch (error) {
     console.error("Using bundled opportunities", error);
   }
