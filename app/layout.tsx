@@ -75,7 +75,14 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  icons: { icon: "/favicon.png", apple: "/apple-icon.png" },
+  icons: {
+    icon: [
+      { url: "/favicon.png?v=2", type: "image/png" },
+      { url: "/favicon.svg?v=2", type: "image/svg+xml" },
+    ],
+    shortcut: "/favicon.png?v=2",
+    apple: "/apple-icon.png?v=2",
+  },
 };
 
 const jsonLd = {
